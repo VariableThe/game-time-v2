@@ -193,6 +193,7 @@
   const ROUND_LENGTHS = [4, 5, 5, 6, 6]; // word length for each attack
   const REVEAL = { 4: 2, 5: 2, 6: 3 };   // letters pre-filled for each length
   const FIXED_WORDS = ['duel', 'quest']; // attacks 1 and 2 always use these; the rest are random
+  const FIXED_SHOWN = { duel: [0, 2] };  // letters always pre-filled for these words: DUEL shows as D_E_
 
   // Fixed words + hints.
   const WORDS = {
@@ -371,8 +372,8 @@
 
   function makePuzzle(word, hint) {
     const n = word.length, k = REVEAL[n];
-    let pos = [];
-    for (let tries = 0; tries < 50; tries++) {
+    let pos = FIXED_SHOWN[word] || [];
+    for (let tries = 0; tries < 50 && !FIXED_SHOWN[word]; tries++) {
       const idx = [...Array(n).keys()];
       for (let i = n - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
       pos = idx.slice(0, k);
