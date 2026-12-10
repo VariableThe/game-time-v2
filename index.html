@@ -1,0 +1,1499 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Parry</title>
+<style>
+  :root {
+    --bg: #0b0d18; --panel: rgba(13, 16, 34, 0.95); --ink: #f5f2ea; --muted: #a3abd0;
+    --hero: #4fb3ff; --villain: #ff4f6d; --gold: #ffd166; --ok: #3ddc97; --bad: #ff5c5c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  #wrap { position: relative; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; font-size: 16px; user-select: none; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+
+  #hud { position: absolute; top: 3%; left: 3%; right: 3%; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+  .side .label { font-weight: 800; letter-spacing: .12em; font-size: .85em; margin-bottom: .35em; }
+  .side.hero .label { color: var(--hero); }
+  .side.villain { text-align: right; }
+  .side.villain .label { color: var(--villain); }
+  .pips { display: flex; gap: .3em; }
+  .side.villain .pips { justify-content: flex-end; }
+  .pip { width: 1.7em; height: .85em; border-radius: .2em; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.28); }
+  .side.hero .pip.on { background: var(--hero); }
+  .side.villain .pip.on { background: var(--villain); }
+  .count { font-weight: 800; font-size: 1.15em; color: var(--ok); }
+  #roundLabel { font-weight: 800; letter-spacing: .15em; font-size: .95em; color: var(--gold); padding-top: .2em; text-shadow: 0 .1em .3em #000; }
+
+  /* Level 1 puzzle */
+  #puzzle { position: absolute; top: 13%; left: 50%; transform: translateX(-50%); min-width: 42%; padding: 1em 1.6em 1em;
+    background: var(--panel); border: .14em solid var(--gold); border-radius: .8em; text-align: center;
+    box-shadow: 0 .6em 2em rgba(0,0,0,.6); animation: pop .2s ease-out; }
+  @keyframes pop { from { transform: translateX(-50%) scale(.6); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+  #freezeTag { font-size: .75em; font-weight: 800; letter-spacing: .25em; color: #8fd3ff; margin-bottom: .45em; }
+  #hint { font-size: 1.05em; color: var(--muted); margin-bottom: .8em; }
+  #hint b { color: var(--ink); }
+  #boxes { display: flex; gap: .45em; justify-content: center; }
+  .box { font-size: 1.9em; width: 1.55em; height: 1.55em; display: flex; align-items: center; justify-content: center;
+    font-weight: 800; border-radius: .18em; background: #1b2142; border: .08em solid #3c4780; color: #fff; }
+  .box.locked { background: var(--gold); border-color: var(--gold); color: #2a1d00; }
+  .box.active { border-color: #8fd3ff; box-shadow: 0 0 .45em rgba(143,211,255,.7); }
+  .box.active:empty::after { content: ""; width: .5em; height: .08em; background: #8fd3ff; margin-top: .9em; animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .wrong .box:not(.locked) { background: #4a1420; border-color: var(--bad); color: #ffb3b3; }
+  .wrong #boxes { animation: shake .35s; }
+  @keyframes shake { 20%, 60% { transform: translateX(-.4em); } 40%, 80% { transform: translateX(.4em); } }
+  .right .box { background: #0f3b2c; border-color: var(--ok); color: #b9ffe0; }
+  .right .box.locked { background: var(--ok); color: #05261a; }
+  .box.reveal { color: var(--bad); border-style: dashed; }
+  #timer { height: .55em; margin: .9em 0 0; background: rgba(255,255,255,.1); border-radius: 1em; overflow: hidden; }
+  #timerFill { height: 100%; width: 100%; background: var(--ok); }
+  #timeRow { display: flex; justify-content: space-between; font-size: .8em; color: var(--muted); margin-top: .35em; }
+  #timeText { font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+  #msg { min-height: 1.3em; margin-top: .35em; font-weight: 800; letter-spacing: .04em; }
+  .wrong #msg, .late #msg { color: var(--bad); }
+  .right #msg { color: var(--ok); }
+
+  /* Level 2 steering words */
+  #bikeUI { position: absolute; inset: 0; pointer-events: none; }
+  #typedRow { position: absolute; left: 0; right: 0; bottom: 9.5%; display: flex; justify-content: center; align-items: center; gap: .3em; }
+  #typedRow .arrow { font-size: 1.8em; font-weight: 900; color: #8fd3ff; text-shadow: 0 .1em .3em #000; }
+  .dbox { font-size: 1.45em; width: 1.5em; height: 1.5em; display: flex; align-items: center; justify-content: center; font-weight: 800;
+    border-radius: .18em; background: var(--gold); color: #2a1d00; box-shadow: 0 .15em .4em rgba(0,0,0,.5); }
+  #bikeInfo { position: absolute; left: 0; right: 0; bottom: 4.6%; text-align: center; font-weight: 800; text-shadow: 0 .1em .3em #000; }
+  #bikeTime { font-variant-numeric: tabular-nums; }
+  #bikeMsg { color: var(--bad); margin-left: .6em; }
+  #bikeBar { position: absolute; left: 31.25%; width: 37.5%; bottom: 2%; height: .6em; background: rgba(0,0,0,.5); border-radius: 1em; overflow: hidden; }
+  #bikeFill { height: 100%; width: 100%; background: var(--ok); }
+
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; background: rgba(6,7,16,.84); padding: 4%; }
+  .screen h1 { font-size: 3.4em; margin: 0 0 .2em; letter-spacing: .06em; }
+  .screen p { margin: .3em 0; color: var(--muted); max-width: 36em; line-height: 1.45; }
+  .screen p b { color: var(--ink); }
+  #title h1, #intro2 h1, #intro3 h1 { color: var(--gold); }
+  #end.win h1 { color: var(--gold); }
+  #end.lose h1 { color: var(--bad); }
+  .btnrow { display: flex; gap: .8em; flex-wrap: wrap; justify-content: center; }
+  button { font: inherit; font-weight: 800; font-size: 1.1em; letter-spacing: .1em; margin-top: 1em; padding: .65em 1.8em;
+    border: 0; border-radius: .5em; background: var(--gold); color: #2a1d00; cursor: pointer; }
+  button:hover { filter: brightness(1.08); }
+  button.btn2 { background: rgba(255,255,255,.14); color: var(--ink); }
+  .keyhint { font-size: .8em; color: var(--muted); margin-top: .6em; }
+  #wordList { margin: .7em 0 0; padding: 0; list-style: none; font-size: .95em; }
+  #wordList li { margin: .2em 0; color: var(--muted); }
+  #wordList .ok { color: var(--ok); font-weight: 800; }
+  #wordList .no { color: var(--bad); font-weight: 800; }
+  #mute { position: absolute; right: 2%; bottom: 3%; font-size: .85em; margin: 0; padding: .45em .8em; background: rgba(255,255,255,.12); color: var(--ink); }
+
+  /* Level 3 touch keys (phones/tablets only) */
+  #lockKeys { position: absolute; left: 0; right: 0; bottom: 2.5%; display: flex; gap: .5em; justify-content: center; }
+  #lockKeys button { margin: 0; padding: .5em 0; width: 3.2em; font-family: ui-monospace, Menlo, monospace; touch-action: none;
+    background: #1c2740; color: #e7eeff; border: .12em solid #41567e; }
+  #lockKeys button:active { background: #2f4570; }
+  @media (pointer: fine) { #lockKeys { display: none; } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="stage"></canvas>
+
+  <div id="hud" class="hidden">
+    <div class="side hero"><div class="label" id="leftLabel">YOU</div><div class="pips" id="heroPips"></div></div>
+    <div id="roundLabel"></div>
+    <div class="side villain"><div class="label" id="rightLabel">GRIMJAW</div><div class="pips" id="villainPips"></div></div>
+  </div>
+
+  <div id="puzzle" class="hidden">
+    <div id="freezeTag">⏸ TIME FREEZE — FILL THE BLANKS!</div>
+    <div id="hint"></div>
+    <div id="boxes"></div>
+    <div id="timer"><div id="timerFill"></div></div>
+    <div id="timeRow"><span id="attackInfo"></span><span id="timeText"></span></div>
+    <div id="msg"></div>
+  </div>
+
+  <div id="bikeUI" class="hidden">
+    <div id="typedRow" class="hidden"></div>
+    <div id="bikeInfo"><span id="bikeTime"></span><span id="bikeMsg"></span></div>
+    <div id="bikeBar"><div id="bikeFill"></div></div>
+  </div>
+
+  <div id="title" class="screen">
+    <h1>WORD PARRY</h1>
+    <p>Grimjaw attacks <b>5 times</b>. Each attack <b>freezes right before it hits you</b>.</p>
+    <p>Type the missing letters to make a word (use the hint) and you <b>throw the attack back</b>.<br>
+       You get <b>10 seconds</b> for the first attack, less each time, down to <b>5</b>.</p>
+    <p>Counter at least <b>3 of the 5</b> attacks to win.</p>
+    <div class="btnrow">
+      <button id="startBtn">LEVEL 1: FIGHT!</button>
+      <button id="level2Btn" class="btn2">LEVEL 2: WRONG WAY ▶</button>
+      <button id="level3Btn" class="btn2">LEVEL 3: CRACK THE LOCK ▶</button>
+    </div>
+    <div class="keyhint">Enter = Level 1 · <b>2</b> / <b>3</b> = jump straight to Level 2 / 3 (works any time) · Backspace fixes a letter · M to mute</div>
+  </div>
+
+  <div id="intro2" class="screen hidden">
+    <h1>LEVEL 2: WRONG WAY</h1>
+    <p>You're on a bike <b>riding against traffic</b>.</p>
+    <p>When a car comes at you, type <b>LEFT</b> or <b>RIGHT</b> to swerve into the open lane.<br>
+       The first car gives you <b id="bStart"></b>. Every car after that is faster, down to <b id="bMin"></b>.</p>
+    <p>Spell it right: a <b>typo wipes your word</b> and the car lurches <b id="bPen"></b> closer.</p>
+    <p><b id="carCount">12</b> cars. <b id="livesText"></b></p>
+    <button id="rideBtn">RIDE!</button>
+    <div class="keyhint">or press Enter · Esc for menu</div>
+  </div>
+
+  <div id="intro3" class="screen hidden">
+    <h1>LEVEL 3: CRACK THE LOCK</h1>
+    <p>You're a robber working the front door: <b><span id="lkCount"></span> locks</b>, one after another.</p>
+    <p>A needle sweeps along the dial. The letter is <b>hidden until the needle enters the green band</b>.<br>
+       Read it there and hit <b>W</b>, <b>A</b>, <b>S</b> or <b>D</b> before the needle slides out.</p>
+    <p>The band shrinks, then moves, and the letter keeps changing.<br>
+       A wrong letter or bad timing snaps a pick. <b><span id="lkPicks"></span> picks</b> for the whole job.</p>
+    <button id="crackBtn">CRACK IT!</button>
+    <div class="keyhint">or press Enter · Esc for menu</div>
+  </div>
+
+  <div id="lockKeys" class="hidden">
+    <button data-key="w">W</button><button data-key="a">A</button><button data-key="s">S</button><button data-key="d">D</button>
+  </div>
+
+  <div id="end" class="screen hidden">
+    <h1 id="endTitle"></h1>
+    <p id="endText"></p>
+    <ul id="wordList"></ul>
+    <div class="btnrow">
+      <button id="nextBtn">NEXT LEVEL ▶</button>
+      <button id="againBtn">PLAY AGAIN</button>
+      <button id="menuBtn" class="btn2">MENU</button>
+    </div>
+    <div class="keyhint" id="endHint"></div>
+  </div>
+
+  <button id="mute" title="Mute (M)">🔊 Sound</button>
+</div>
+
+<script src="words.js"></script>
+<script src="sounds.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  // ================= Level 1 settings (Word Parry) =================
+  const ROUNDS = 5;                    // the villain attacks 5 times
+  const NEED_TO_WIN = 3;               // counter at least 3 of them
+  const START_TIME = 10, MIN_TIME = 5; // seconds per attack: 10 -> 5
+  const timeFor = i => START_TIME - (START_TIME - MIN_TIME) * i / (ROUNDS - 1); // 10, 8.75, 7.5, 6.25, 5
+  const ROUND_LENGTHS = [4, 5, 5, 6, 6]; // word length for each attack
+  const REVEAL = { 4: 2, 5: 2, 6: 3 };   // letters pre-filled for each length
+
+  // Fixed words + hints.
+  const WORDS = {
+    4: [['fire', 'Hot, bright flames'], ['bolt', 'A streak of lightning'], ['hero', 'The good guy (that\'s you!)'],
+        ['fist', 'A tightly clenched hand'], ['duel', 'A one-on-one fight'], ['kick', 'Strike with your foot'],
+        ['wolf', 'It howls at the moon'], ['king', 'He wears the crown'], ['star', 'It twinkles at night'],
+        ['moon', 'It lights up the night sky'], ['bomb', 'It goes BOOM'], ['fang', 'A sharp animal tooth']],
+    5: [['blade', 'The sharp edge of a sword'], ['storm', 'Thunder, lightning and rain'], ['flame', 'A tongue of fire'],
+        ['sword', 'A knight\'s long weapon'], ['brave', 'Full of courage'], ['magic', 'What wizards do'],
+        ['armor', 'A knight\'s metal suit'], ['punch', 'Hit with your fist'], ['ghost', 'A spooky spirit'],
+        ['crown', 'A king\'s golden hat'], ['quest', 'A hero\'s long journey'], ['smash', 'Break into pieces'],
+        ['giant', 'A huge, enormous person'], ['tiger', 'A big striped cat']],
+    6: [['shield', 'It blocks an attack'], ['dragon', 'A fire-breathing beast'], ['battle', 'A big fight'],
+        ['knight', 'A warrior in shining armor'], ['castle', 'A king\'s fortress'], ['wizard', 'Someone who casts spells'],
+        ['hammer', 'You hit nails with it'], ['attack', 'The opposite of defend'], ['potion', 'A magic drink'],
+        ['rocket', 'It blasts off into space'], ['jungle', 'A thick tropical forest'], ['legend', 'A famous old story']],
+  };
+
+  // ================= Level 2 settings (Wrong Way) =================
+  const CARS = 12;               // oncoming cars to get past
+  const LIVES = 2;               // crashes allowed (the last one kills you)
+  const B_START = 1.6, B_MIN = 0.7; // seconds from a car appearing to impact: 1.6 -> 0.7
+  const bikeTimeFor = i => B_START - (B_START - B_MIN) * i / (CARS - 1);
+  const TYPO_PENALTY = 0.4;       // a wrong letter wipes your word and the car lurches this many seconds closer
+  const BLOCK_CHANCE = 0.75;     // in the middle lane, how often a second car blocks one side
+  const DIRS = ['left', 'right'];
+
+  // ================= Level 3 settings (Crack the Lock) =================
+  const LK_LETTERS = ['W', 'A', 'S', 'D'];
+  const LK_TOTAL = 10;       // locks on the door
+  const LK_PICKS = 3;        // broken picks allowed for the whole run
+  const LK_CLEAR = 0.55;     // beat between picking a lock and the next one
+
+  // Any real word that fits counts (words.js = ENABLE word list), not just the intended one.
+  const DICT = new Set(String(window.WP_DICT || '').split(' ').filter(Boolean));
+  const isWord = (w, target) => w === target || DICT.has(w);
+
+  const params = new URLSearchParams(location.search);
+  const SPEED = Math.max(0.1, Number(params.get('speed')) || 1); // test helper: ?speed=4
+  let seed = (Number(params.get('seed')) || Math.floor(Math.random() * 2147483647)) >>> 0;
+  function rand() { // mulberry32
+    seed = (seed + 0x6D2B79F5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  // ---------------- DOM ----------------
+  const $ = id => document.getElementById(id);
+  const wrap = $('wrap'), cv = $('stage'), ctx = cv.getContext('2d');
+  const hud = $('hud'), heroPips = $('heroPips'), villainPips = $('villainPips'), roundLabel = $('roundLabel');
+  const leftLabel = $('leftLabel'), rightLabel = $('rightLabel');
+  const puzzleEl = $('puzzle'), hintEl = $('hint'), boxesEl = $('boxes'), timerFill = $('timerFill'),
+        timeText = $('timeText'), attackInfo = $('attackInfo'), msgEl = $('msg');
+  const bikeUI = $('bikeUI'), typedRow = $('typedRow'), bikeTime = $('bikeTime'), bikeMsgEl = $('bikeMsg'), bikeFill = $('bikeFill');
+  const titleEl = $('title'), intro2El = $('intro2'), endEl = $('end'), endTitle = $('endTitle'), endText = $('endText'),
+        wordList = $('wordList'), endHint = $('endHint'), nextBtn = $('nextBtn'), againBtn = $('againBtn');
+  const intro3El = $('intro3');
+  const muteBtn = $('mute');
+  $('carCount').textContent = CARS;
+  $('livesText').textContent = LIVES === 1 ? "One crash and you're dead." : `${LIVES} lives: crash ${LIVES} times and you're out.`;
+  const lockKeys = $('lockKeys');
+  $('lkCount').textContent = LK_TOTAL;
+  $('lkPicks').textContent = LK_PICKS === 1 ? 'One' : ['Two', 'Three', 'Four', 'Five'][LK_PICKS - 2] || LK_PICKS;
+  $('bStart').textContent = B_START + ' seconds';
+  $('bMin').textContent = B_MIN + (B_MIN === 1 ? ' second' : ' seconds');
+  $('bPen').textContent = TYPO_PENALTY + 's';
+
+  // ---------------- Audio ----------------
+  let ac = null, muted = false;
+  try { muted = localStorage.getItem('wp-muted') === '1'; } catch (e) {}
+  const sfxLog = [];
+  function audio() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!ac && AC) ac = new AC();
+    if (ac && ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+  function tone(freq, dur, type = 'square', vol = 0.12, slideTo = 0, delay = 0) {
+    const a = audio(); if (!a || muted) return;
+    const t0 = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(a.destination); o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  function noise(dur, vol = 0.2, freq = 1200, delay = 0) {
+    const a = audio(); if (!a || muted) return;
+    const n = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    s.buffer = buf; f.type = 'lowpass'; f.frequency.value = freq; g.gain.value = vol;
+    s.connect(f); f.connect(g); g.connect(a.destination); s.start(a.currentTime + delay);
+  }
+  const sfx = {
+    charge: () => tone(200, 0.5, 'sawtooth', 0.06, 600),
+    whoosh: () => noise(0.35, 0.3, 900),
+    freeze: () => { tone(1800, 0.6, 'sine', 0.12, 500); tone(2600, 0.35, 'triangle', 0.05); },
+    type: () => tone(720, 0.045, 'square', 0.05),
+    correct: () => { tone(660, 0.12, 'square', 0.09); tone(990, 0.22, 'square', 0.09, 0, 0.1); },
+    wrong: () => tone(130, 0.28, 'sawtooth', 0.12),
+    tick: () => tone(1250, 0.05, 'square', 0.07),
+    throw: () => noise(0.3, 0.35, 2200),
+    impact: () => { noise(0.3, 0.5, 500); tone(120, 0.3, 'sine', 0.3, 40); },
+    horn: () => { tone(392, 0.16, 'square', 0.05); tone(330, 0.2, 'square', 0.05, 0, 0.17); },
+    warn: () => { tone(880, 0.07, 'square', 0.05); tone(880, 0.07, 'square', 0.05, 0, 0.12); },
+    // level 3 (lock)
+    lockTick: () => tone(880, 0.03, 'square', 0.02),
+    pick: () => { tone(420, 0.05, 'square', 0.07); tone(760, 0.09, 'triangle', 0.06, 0, 0.04); },
+    snap: () => { tone(180, 0.16, 'sawtooth', 0.09, 60); tone(90, 0.2, 'square', 0.06, 40, 0.06); },
+    alarm: () => { tone(620, 0.16, 'sawtooth', 0.08, 380); tone(620, 0.16, 'sawtooth', 0.08, 380, 0.2); },
+    chime: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'triangle', 0.07, 0, [0, 0.12, 0.24, 0.38][i])),
+  };
+  // The two real samples (embedded in sounds.js so this works straight from disk).
+  const samples = {};
+  function loadSamples() {
+    for (const k of ['wilhelm', 'faah']) {
+      if (samples[k] || !window.WP_SOUNDS || !WP_SOUNDS[k]) continue;
+      const el = new Audio(WP_SOUNDS[k]); el.preload = 'auto'; samples[k] = el;
+    }
+  }
+  function playSample(name) {
+    sfxLog.push(name);
+    if (muted) return;
+    const el = samples[name];
+    if (el) { el.currentTime = 0; el.play().catch(() => fallback(name)); } else fallback(name);
+  }
+  function fallback(name) { // synth stand-ins if the clips can't play
+    if (name === 'wilhelm') { tone(950, 0.9, 'sawtooth', 0.12, 260); tone(990, 0.9, 'square', 0.04, 280); }
+    else { noise(0.15, 0.3, 4000); tone(330, 1.0, 'sawtooth', 0.12, 180, 0.08); }
+  }
+  function setMuted(m) {
+    muted = m;
+    try { localStorage.setItem('wp-muted', m ? '1' : '0'); } catch (e) {}
+    muteBtn.textContent = m ? '🔇 Muted' : '🔊 Sound';
+  }
+  muteBtn.addEventListener('click', () => { setMuted(!muted); muteBtn.blur(); });
+  setMuted(muted);
+
+  // ---------------- Game state ----------------
+  const G = {
+    level: 1, scene: 'title', phase: '', t: 0, time: 0,
+    // level 1
+    round: 0, heroHP: ROUNDS, villainHP: ROUNDS, counters: 0, words: [], puzzle: null, log: [],
+    // level 2
+    lives: LIVES, carNo: 0, dodged: 0, crashes: 0, typos: 0, blocks: 0, typed: '', cars: [], threat: null,
+    bikeLog: [], roadY: 0, bike: { lane: 1, x: 480, tilt: 0 }, msgT: 0,
+    // shared
+    timeLimit: 0, timeLeft: 0, limits: [], winner: null, endAt: 0,
+    shake: 0, flash: 0, particles: [], texts: [],
+  };
+  window.__wp = { G, sfxLog, timeFor, bikeTimeFor, isWord }; // handy for testing in the console
+
+  const FROZEN = { freeze: 1, solved: 1, timeout: 1 };
+  const ATTACK_DUR = 0.75, FREEZE_AT = 0.86, HIT_DUR = 0.12, CATCH = 0.15, COUNTER_DUR = 0.6;
+
+  function setPhase(p) { G.phase = p; G.t = 0; }
+  function hideAll() { for (const el of [titleEl, intro2El, intro3El, endEl, puzzleEl, bikeUI, lockKeys]) el.classList.add('hidden'); }
+  const busy = () => G.scene === 'fight' || G.scene === 'ride' || G.scene === 'lock';
+
+  // =====================================================================
+  // LEVEL 1: Word Parry
+  // =====================================================================
+  function chooseWords() {
+    const used = new Set();
+    return ROUND_LENGTHS.map(len => {
+      const pool = WORDS[len].filter(([w]) => !used.has(w));
+      const pick = pool[Math.floor(rand() * pool.length)];
+      used.add(pick[0]);
+      return pick;
+    });
+  }
+
+  function makePuzzle(word, hint) {
+    const n = word.length, k = REVEAL[n];
+    let pos = [];
+    for (let tries = 0; tries < 50; tries++) {
+      const idx = [...Array(n).keys()];
+      for (let i = n - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+      pos = idx.slice(0, k);
+      if (pos.some(i => !'aeiou'.includes(word[i]))) break; // at least one consonant shown
+    }
+    const locked = [...word].map((_, i) => pos.includes(i));
+    const p = { word, hint, locked, letters: locked.map((l, i) => (l ? word[i] : '')), cursor: 0, wrongT: 0, result: null, answer: null };
+    p.cursor = nextBlank(p, 0);
+    return p;
+  }
+  function nextBlank(p, from) {
+    const n = p.letters.length;
+    for (let k = 0; k < n; k++) { const i = (from + k) % n; if (!p.locked[i] && !p.letters[i]) return i; }
+    return -1;
+  }
+
+  function startLevel1() {
+    if (busy()) return;
+    audio(); loadSamples();
+    Object.assign(G, {
+      level: 1, scene: 'fight', round: 0, heroHP: ROUNDS, villainHP: ROUNDS, counters: 0, words: chooseWords(),
+      puzzle: null, log: [], limits: [], winner: null, shake: 0, flash: 0, particles: [], texts: [],
+    });
+    hideAll();
+    hud.classList.remove('hidden');
+    renderHUD();
+    setPhase('intro');
+    addText('FIGHT!', 480, 250, '#ffd166', 84, 1.2);
+  }
+
+  function startFreeze() {
+    const [word, hint] = G.words[G.round];
+    G.puzzle = makePuzzle(word, hint);
+    G.timeLimit = G.timeLeft = timeFor(G.round);
+    G.limits.push(G.timeLimit);
+    setPhase('freeze');
+    sfx.freeze();
+    msgEl.textContent = '';
+    puzzleEl.classList.remove('hidden', 'wrong', 'right', 'late');
+    puzzleEl.style.animation = 'none'; void puzzleEl.offsetWidth; puzzleEl.style.animation = '';
+    renderPuzzle();
+  }
+
+  function typeLetter(ch) {
+    const p = G.puzzle;
+    if (G.phase !== 'freeze' || !p || p.wrongT > 0 || p.cursor < 0) return;
+    p.letters[p.cursor] = ch;
+    sfx.type();
+    p.cursor = nextBlank(p, p.cursor + 1);
+    if (p.cursor < 0) check(); else renderPuzzle();
+  }
+
+  function backspace() {
+    const p = G.puzzle;
+    if (G.phase !== 'freeze' || !p || p.wrongT > 0) return;
+    let i = (p.cursor < 0 ? p.letters.length : p.cursor) - 1;
+    while (i >= 0 && (p.locked[i] || !p.letters[i])) i--;
+    if (i < 0) return;
+    p.letters[i] = ''; p.cursor = i;
+    renderPuzzle();
+  }
+
+  function check() {
+    const p = G.puzzle, w = p.letters.join('');
+    if (isWord(w, p.word)) {
+      p.result = 'correct'; p.answer = w; G.counters++;
+      G.log.push({ word: p.word, answer: w, time: G.timeLimit - G.timeLeft });
+      setPhase('solved');
+      sfx.correct();
+      msgEl.textContent = w === p.word ? 'COUNTER!' : `COUNTER! (${w.toUpperCase()} works too)`;
+      puzzleEl.classList.add('right');
+    } else {
+      p.wrongT = 0.45;
+      sfx.wrong();
+      msgEl.textContent = `"${w.toUpperCase()}" isn't a word. Try again!`;
+      puzzleEl.classList.remove('wrong'); void puzzleEl.offsetWidth; puzzleEl.classList.add('wrong');
+    }
+    renderPuzzle();
+  }
+
+  function doTimeout() {
+    const p = G.puzzle;
+    p.result = 'timeout';
+    G.log.push({ word: p.word, answer: null, time: G.timeLimit });
+    setPhase('timeout');
+    sfx.wrong();
+    msgEl.textContent = `TOO SLOW! It was ${p.word.toUpperCase()}`;
+    puzzleEl.classList.remove('wrong'); puzzleEl.classList.add('late');
+    renderPuzzle();
+  }
+
+  function villainHurt() {
+    G.villainHP--; G.shake = 14;
+    const [x, y] = D(); burst(x, y, '#7cc8ff', 30); sfx.impact();
+    addText('COUNTER!', x, y - 90, '#8fd3ff', 46, 0.9);
+    renderHUD();
+  }
+  function heroHurt() {
+    G.heroHP--; G.shake = 18; G.flash = 0.6;
+    const [x, y] = B(); burst(x, y, '#ff9a3c', 30); sfx.impact();
+    addText('OUCH!', x, y - 90, '#ff6b6b', 46, 0.9);
+    renderHUD();
+  }
+
+  function nextRound() {
+    G.round++;
+    renderHUD();
+    if (G.round >= ROUNDS) finish(); else setPhase('idle');
+  }
+
+  function finish() {
+    G.winner = G.counters >= NEED_TO_WIN ? 'hero' : 'villain';
+    if (G.winner === 'hero') { G.villainHP = 0; playSample('faah'); addText('K.O.!', 480, 230, '#ffd166', 110, 2); }
+    else { G.heroHP = 0; playSample('wilhelm'); addText('K.O.', 480, 230, '#ff5c5c', 110, 2); }
+    G.shake = 20;
+    renderHUD();
+    setPhase('ko');
+  }
+
+  function renderPuzzle() {
+    const p = G.puzzle; if (!p) return;
+    hintEl.innerHTML = `💡 Hint: <b>${p.hint}</b>`;
+    attackInfo.textContent = `Attack ${G.round + 1} of ${ROUNDS}`;
+    boxesEl.innerHTML = '';
+    p.letters.forEach((c, i) => {
+      const b = document.createElement('div');
+      b.className = 'box';
+      if (p.locked[i]) b.classList.add('locked');
+      let ch = c;
+      if (p.result === 'timeout' && !p.locked[i]) { ch = p.word[i]; b.classList.add('reveal'); }
+      if (G.phase === 'freeze' && i === p.cursor && !p.wrongT) b.classList.add('active');
+      b.textContent = ch.toUpperCase();
+      boxesEl.appendChild(b);
+    });
+    renderTimer();
+  }
+  function renderTimer() {
+    const f = G.timeLimit ? Math.max(0, G.timeLeft / G.timeLimit) : 0;
+    timerFill.style.width = (f * 100) + '%';
+    timerFill.style.background = f > 0.5 ? 'var(--ok)' : f > 0.25 ? 'var(--gold)' : 'var(--bad)';
+    timeText.textContent = G.timeLeft.toFixed(1) + 's';
+  }
+
+  function updateLevel1(dt) {
+    switch (G.phase) {
+      case 'intro': if (G.t >= 1.3) setPhase('idle'); break;
+      case 'idle': if (G.t >= 0.7) { setPhase('windup'); sfx.charge(); } break;
+      case 'windup': if (G.t >= 0.6) { setPhase('attack'); sfx.whoosh(); } break;
+      case 'attack': if (G.t >= ATTACK_DUR * FREEZE_AT) startFreeze(); break; // freeze right before it lands
+      case 'freeze': {
+        const p = G.puzzle, before = G.timeLeft;
+        G.timeLeft = Math.max(0, G.timeLeft - dt);
+        if (G.timeLeft > 0 && G.timeLeft <= 3 && Math.ceil(G.timeLeft) < Math.ceil(before)) sfx.tick();
+        if (p.wrongT > 0) {
+          p.wrongT -= dt;
+          if (p.wrongT <= 0) { // clear the wrong letters, keep the given ones
+            p.wrongT = 0;
+            p.letters = p.letters.map((c, i) => (p.locked[i] ? c : ''));
+            p.cursor = nextBlank(p, 0);
+            puzzleEl.classList.remove('wrong');
+            renderPuzzle();
+          }
+        }
+        if (G.timeLeft <= 0) doTimeout(); else renderTimer();
+        break;
+      }
+      case 'solved': if (G.t >= 0.5) { puzzleEl.classList.add('hidden'); setPhase('counter'); sfx.throw(); } break;
+      case 'timeout': if (G.t >= 1.1) { puzzleEl.classList.add('hidden'); setPhase('hit'); } break;
+      case 'counter': if (G.t >= COUNTER_DUR) { villainHurt(); setPhase('vrecover'); } break;
+      case 'vrecover': if (G.t >= 0.6) nextRound(); break;
+      case 'hit': if (G.t >= HIT_DUR) { heroHurt(); setPhase('recover'); } break;
+      case 'recover': if (G.t >= 0.7) nextRound(); break;
+      case 'ko': if (G.t >= 2.2) showEnd(); break;
+    }
+  }
+
+  // =====================================================================
+  // LEVEL 2: the bike (Wrong Way)
+  // =====================================================================
+  const ROAD_L = 300, LANE_W = 120, LANES = 3, ROAD_W = LANE_W * LANES, BIKE_Y = 405;
+  const SPAWN_Y = -80, COLLIDE_Y = BIKE_Y - 95; // car centre y at which it hits the bike
+  const laneX = i => ROAD_L + LANE_W * (i + 0.5);
+  const CAR_COLORS = ['#e63946', '#f4a261', '#2a9d8f', '#e9c46a', '#8e7dbe', '#5fa8d3'];
+  // Rules for the bike engine.
+  const BL = () => ({ count: CARS, lives: LIVES, time: bikeTimeFor, words: DIRS });
+
+  function resetBike() {
+    Object.assign(G, {
+      lives: BL().lives, carNo: 0, dodged: 0, crashes: 0, typos: 0, blocks: 0, typed: '', cars: [], threat: null,
+      bikeLog: [], limits: [], winner: null, shake: 0, flash: 0, particles: [], texts: [], roadY: 0,
+      timeLeft: 0, timeLimit: 0, msgT: 0, bike: { lane: 1, x: laneX(1), tilt: 0 },
+    });
+  }
+
+  function showIntro(level) {
+    if (busy()) return;
+    audio(); loadSamples();
+    G.level = level; G.scene = 'intro' + level; G.phase = '';
+    if (level === 3) resetLock(); else resetBike();
+    hideAll(); hud.classList.add('hidden');
+    (level === 3 ? intro3El : intro2El).classList.remove('hidden');
+  }
+  const showIntro2 = () => showIntro(2);
+
+  function startBike() {
+    if (busy()) return;
+    audio(); loadSamples();
+    G.level = 2; G.scene = 'ride';
+    resetBike();
+    hideAll();
+    hud.classList.remove('hidden'); bikeUI.classList.remove('hidden');
+    bikeMsg('');
+    renderHUD(); renderBikeUI(); renderBikeTimer();
+    setPhase('intro');
+    addText('RIDE!', 480, 220, '#ffd166', 84, 1.2);
+  }
+
+  function spawnCar() {
+    const T = BL().time(G.carNo), y0 = SPAWN_Y, speed = (COLLIDE_Y - y0) / T, lane = G.bike.lane;
+    const color = CAR_COLORS[G.carNo % CAR_COLORS.length];
+    G.threat = { kind: 'car', lane, y: y0, y0, speed, T, color, wave: G.carNo };
+    G.cars.push(G.threat);
+    // In the middle lane a second car usually blocks one side, so you have to read the road.
+    if (lane === 1 && rand() < BLOCK_CHANCE) {
+      G.cars.push({ kind: 'car', lane: rand() < 0.5 ? 0 : 2, y: SPAWN_Y, speed, T, color: CAR_COLORS[(G.carNo + 3) % CAR_COLORS.length], wave: G.carNo });
+    }
+    G.timeLimit = G.timeLeft = T;
+    G.limits.push(T);
+    G.typed = '';
+    setPhase('incoming');
+    sfx.horn();
+    renderBikeUI(); renderHUD();
+  }
+
+  function openLanes() { // which way can the bike swerve right now?
+    const b = G.bike.lane, th = G.threat;
+    const side = G.cars.filter(c => c !== th && th && Math.abs(c.y - th.y) < 140).map(c => c.lane);
+    return { left: b > 0 && !side.includes(b - 1), right: b < LANES - 1 && !side.includes(b + 1) };
+  }
+
+  // The direction(s) that get you past the current car (both may work).
+  function rightMoves() {
+    if (!G.threat) return [];
+    const o = openLanes(); return DIRS.filter(d => o[d]);
+  }
+
+  function bikeKey(ch) {
+    if (G.scene !== 'ride' || G.phase !== 'incoming') return;
+    const words = BL().words, cand = G.typed + ch;
+    if (!words.some(d => d.startsWith(cand))) { typo(); return; }
+    G.typed = cand;
+    sfx.type();
+    if (words.includes(G.typed)) steer(G.typed);
+    renderBikeUI();
+  }
+
+  // Misspelling: you lose what you typed and the obstacle lurches closer (can make it hit you).
+  function typo() {
+    const th = G.threat, d = th.speed * TYPO_PENALTY;
+    for (const c of G.cars) if (c.wave === th.wave) c.y += d; // the cars beside it move with it
+    th.y = Math.min(th.y, COLLIDE_Y);
+    G.typos++; G.typed = ''; G.shake = 8; G.flash = Math.max(G.flash, 0.25);
+    sfx.wrong();
+    bikeMsg(`Typo! Start over (−${TYPO_PENALTY}s)`);
+    renderBikeUI();
+  }
+
+  function bikeBackspace() {
+    if (G.scene !== 'ride' || G.phase !== 'incoming') return;
+    G.typed = G.typed.slice(0, -1);
+    renderBikeUI();
+  }
+
+  function steer(word) {
+    const th = G.threat;
+    if (!rightMoves().includes(word)) {
+      G.blocks++;
+      // you just can't go that way: keep riding, type the other direction
+      G.typed = ''; G.shake = 5;
+      sfx.wrong();
+      bikeMsg(rightMoves().length ? 'Blocked! Other way!' : 'Blocked!');
+      return;
+    }
+    G.bike.lane += word === 'left' ? -1 : 1;
+    G.dodged++;
+    G.bikeLog.push({ ok: true, dir: word, time: (th.y - th.y0) / th.speed, T: th.T });
+    for (const c of G.cars) c.speed = Math.max(c.speed, 1400); // they zoom past you
+    G.threat = null; G.typed = '';
+    sfx.throw();
+    addText('DODGE!', laneX(G.bike.lane), BIKE_Y - 80, '#3ddc97', 36, 0.7);
+    bikeMsg('');
+    renderHUD();
+    setPhase('dodged');
+  }
+
+  function crash(msg) {
+    const th = G.threat;
+    G.lives--; G.crashes++; G.shake = 18; G.flash = 0.6;
+    burst(laneX(G.bike.lane), BIKE_Y - 30, '#ff9a3c', 34);
+    sfx.impact();
+    addText('CRASH!', laneX(G.bike.lane), BIKE_Y - 90, '#ff6b6b', 44, 0.9);
+    G.bikeLog.push({ ok: false, dir: null, time: th.T, T: th.T });
+    G.cars = G.cars.filter(c => c !== th);
+    for (const c of G.cars) c.speed = Math.max(c.speed, 1400);
+    G.threat = null; G.typed = '';
+    renderHUD(); renderBikeUI();
+    if (msg) bikeMsg(msg);
+    if (G.lives <= 0) finishBike(false); else setPhase('crash');
+  }
+
+  function nextCar() {
+    G.carNo++;
+    renderHUD();
+    if (G.carNo >= BL().count) finishBike(true); else setPhase('gap');
+  }
+
+  function finishBike(win) {
+    G.winner = win ? 'hero' : 'villain';
+    if (win) { playSample('faah'); addText('YOU MADE IT!', 480, 220, '#ffd166', 72, 2); }
+    else { playSample('wilhelm'); addText('WIPEOUT!', 480, 220, '#ff5c5c', 90, 2); G.bike.tilt = 1.3; }
+    G.shake = Math.max(G.shake, 12);
+    bikeMsg(''); renderBikeTimer();
+    setPhase('ko');
+  }
+
+  function bikeMsg(text) { bikeMsgEl.textContent = text; G.msgT = text ? 1.3 : 0; }
+
+  function renderBikeUI() { // only the letters you've typed so far: no spelling hints
+    const t = G.typed;
+    typedRow.classList.toggle('hidden', !t);
+    if (!t) { typedRow.innerHTML = ''; return; }
+    const letters = [...t].map(c => `<span class="dbox">${c.toUpperCase()}</span>`).join('');
+    const icon = { l: '←', r: '→' }[t[0]] || '';
+    typedRow.innerHTML = t[0] === 'l' ? `<span class="arrow">${icon}</span>${letters}` : `${letters}<span class="arrow">${icon}</span>`;
+  }
+
+  function renderBikeTimer() {
+    if (G.phase === 'incoming') {
+      const f = Math.max(0, G.timeLeft / G.timeLimit);
+      bikeFill.style.width = (f * 100) + '%';
+      bikeFill.style.background = f > 0.5 ? 'var(--ok)' : f > 0.25 ? 'var(--gold)' : 'var(--bad)';
+      bikeTime.textContent = `Car ${G.carNo + 1}: ${G.timeLeft.toFixed(1)}s`;
+    } else {
+      bikeFill.style.width = '0%';
+      bikeTime.textContent = G.phase === 'ko' ? '' : G.carNo < BL().count ? 'Next car…' : '';
+    }
+  }
+
+  function updateLevel2(dt) {
+    G.roadY += dt * (420 + 70 * G.carNo);
+    const b = G.bike, dx = laneX(b.lane) - b.x;
+    b.x += dx * Math.min(1, dt * 14);
+    if (G.phase !== 'ko' || G.winner === 'hero') b.tilt = Math.max(-0.5, Math.min(0.5, dx * 0.012));
+    for (const c of G.cars) c.y += c.speed * dt;
+    G.cars = G.cars.filter(c => c.y < H + 140);
+    if (G.msgT > 0 && (G.msgT -= dt) <= 0) bikeMsgEl.textContent = '';
+    switch (G.phase) {
+      case 'intro': if (G.t >= 1.2) setPhase('gap'); break;
+      case 'gap': // wait until the last cars have gone past you
+        if (G.t >= 0.3 && G.cars.every(c => c.y > BIKE_Y + 110)) spawnCar();
+        break;
+      case 'incoming': {
+        const th = G.threat;
+        G.timeLeft = Math.max(0, (COLLIDE_Y - th.y) / th.speed);
+        if (th.y >= COLLIDE_Y) crash(); // too slow: it hits you
+        break;
+      }
+      case 'dodged': if (G.t >= 0.25) nextCar(); break;
+      case 'crash': if (G.t >= 0.9) nextCar(); break;
+      case 'ko': if (G.t >= 2.2) showEnd(); break;
+    }
+    renderBikeTimer();
+  }
+
+  // =====================================================================
+  // LEVEL 3: Crack the Lock
+  // =====================================================================
+  // A needle sweeps left -> right along an arc. The QTE letter only shows while the needle
+  // is inside the green band: read it there and hit W/A/S/D before the needle leaves.
+  //   Locks 1-3 : wide band parked dead centre, shrinking each lock; the letter is fixed.
+  //   Locks 4-7 : narrower band on a random spot; the letter rerolls every pass.
+  //   Locks 8-10: narrow band that slides along the arc; the letter rerolls on a timer.
+  // The letter never rerolls mid-window, so every window is winnable.
+  // The lock scene is laid out on a 960x600 board, drawn scaled to fit the 960x540 stage.
+  const LK_W = 960, LK_H = 600, LK_SCALE = 540 / 600, LK_OX = (960 - LK_W * LK_SCALE) / 2;
+  const LK_CX = LK_W / 2, LK_CY = 372, LK_R = 196;
+  const LK_A0 = Math.PI * 1.02, LK_A1 = Math.PI * 1.98, LK_SPAN = LK_A1 - LK_A0;
+
+  function lockSpec(lock) {
+    const p = lock / (LK_TOTAL - 1);
+    const spec = { speed: 0.45 + p * 0.35, half: 0.19 - p * 0.08, center: 0.5, drift: 0, promptMode: 'fixed', promptEvery: 0 };
+    if (lock >= 3 && lock <= 6) {
+      spec.center = (Math.floor(rand() * 4) + 0.5) / 4;
+      spec.promptMode = 'pass';
+    } else if (lock >= 7) {
+      spec.center = (Math.floor(rand() * 4) + 0.5) / 4;
+      spec.drift = (rand() < 0.5 ? -1 : 1) * (0.075 + (lock - 7) * 0.03);
+      spec.promptMode = 'timed';
+      spec.promptEvery = 0.9 - (lock - 7) * 0.09; // 0.9 / 0.81 / 0.72
+    }
+    return spec;
+  }
+
+  function loadLockBest() {
+    try { const raw = localStorage.getItem('crackTheLockBest'); return raw ? Number(raw) : null; } catch (e) { return null; }
+  }
+  function saveLockBest(t) { try { localStorage.setItem('crackTheLockBest', String(t)); } catch (e) {} }
+
+  function resetLock() {
+    G.lk = {
+      state: 'play', lock: 0, picks: LK_PICKS, needleT: 0, dir: 1, speed: 0,
+      bandCenter: 0.5, bandHalf: 0.2, bandDrift: 0, prompt: 0, promptMode: 'fixed', promptEvery: 0, promptAge: 0, promptPop: 0,
+      wasInBand: false, lastZone: -1, clearTimer: 0, flash: 0, shake: 0, glow: 0, time: 0, lockStart: 0,
+      hits: 0, misses: 0, splits: [], best: loadLockBest(), newBest: false, particles: [],
+    };
+    Object.assign(G, { winner: null, shake: 0, flash: 0, particles: [], texts: [] });
+    setupLock(0);
+  }
+
+  function setupLock(index) {
+    const k = G.lk, spec = lockSpec(index);
+    Object.assign(k, {
+      lock: index, needleT: 0, dir: 1, speed: spec.speed, bandHalf: spec.half,
+      bandCenter: Math.min(1 - spec.half, Math.max(spec.half, spec.center)), bandDrift: spec.drift,
+      promptMode: spec.promptMode, promptEvery: spec.promptEvery, promptAge: 0,
+      prompt: Math.floor(rand() * 4), promptPop: 1, wasInBand: false, glow: 0, lockStart: k.time,
+    });
+  }
+
+  function startLock() {
+    if (busy()) return;
+    audio(); loadSamples();
+    G.level = 3; G.scene = 'lock';
+    resetLock();
+    hideAll(); hud.classList.add('hidden');
+    lockKeys.classList.remove('hidden');
+    setPhase('play');
+    sfx.pick();
+  }
+
+  // Reroll the QTE letter, never giving the same one twice in a row.
+  function newPrompt() {
+    const k = G.lk;
+    k.prompt = (k.prompt + 1 + Math.floor(rand() * 3)) % 4;
+    k.promptAge = 0; k.promptPop = 1;
+    sfx.lockTick();
+  }
+
+  const lkBand = () => ({ start: G.lk.bandCenter - G.lk.bandHalf, end: G.lk.bandCenter + G.lk.bandHalf });
+  function lkInBand() { const b = lkBand(); return G.lk.needleT >= b.start && G.lk.needleT <= b.end; }
+  const lkPromptVisible = () => G.lk.state === 'play' && lkInBand(); // hidden until the needle is in the green
+
+  function lockPress(letter) {
+    const k = G.lk;
+    if (G.scene !== 'lock' || k.state !== 'play') return;
+    const at = lkPoint(k.needleT, LK_R * 0.86);
+    if (LK_LETTERS.indexOf(letter) === k.prompt && lkInBand()) { // right letter, in the green
+      k.hits++; k.glow = 1;
+      k.splits.push(k.time - k.lockStart);
+      k.state = 'clearing'; k.clearTimer = LK_CLEAR;
+      sfx.pick();
+      lkBurst(at, '#5dfc9a', 18);
+      return;
+    }
+    // Broken pick: wrong letter, or right letter at the wrong moment.
+    k.misses++; k.picks--;
+    k.flash = 1; k.shake = 1;
+    sfx.snap();
+    lkBurst(at, '#ff6b6b', 12);
+    k.needleT = 0; k.dir = 1; k.lastZone = -1; k.wasInBand = false;
+    if (k.picks <= 0) finishLock(false);
+  }
+
+  function finishLock(win) {
+    const k = G.lk;
+    G.winner = win ? 'hero' : 'villain';
+    lockKeys.classList.add('hidden');
+    if (win) {
+      k.state = 'win';
+      sfx.chime(); playSample('faah');
+      if (k.best == null || k.time < k.best) { k.best = k.time; k.newBest = true; saveLockBest(k.time); }
+      addText("YOU'RE IN!", 480, 200, '#5dfc9a', 80, 2);
+    } else {
+      k.state = 'caught';
+      sfx.alarm(); playSample('wilhelm');
+      addText('BUSTED!', 480, 200, '#ff5c5c', 90, 2);
+    }
+    setPhase('ko');
+  }
+
+  function updateLock(dt) {
+    const k = G.lk;
+    k.flash = Math.max(0, k.flash - dt * 3);
+    k.shake = Math.max(0, k.shake - dt * 12);
+    k.glow = Math.max(0, k.glow - dt * 2.5);
+    k.promptPop = Math.max(0, k.promptPop - dt * 3.5);
+    for (let i = k.particles.length - 1; i >= 0; i--) {
+      const p = k.particles[i];
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 620 * dt; p.life -= dt;
+      if (p.life <= 0) k.particles.splice(i, 1);
+    }
+    if (G.phase === 'ko') { if (G.t >= 2.2) showEnd(); return; }
+    k.time += dt;
+
+    if (k.state === 'clearing') {
+      k.clearTimer -= dt;
+      if (k.clearTimer <= 0) {
+        if (k.lock + 1 >= LK_TOTAL) finishLock(true);
+        else { k.state = 'play'; setupLock(k.lock + 1); }
+      }
+      return;
+    }
+    if (k.state !== 'play') return;
+
+    k.needleT += k.dir * k.speed * dt;
+    if (k.needleT >= 1) { k.needleT = 1; k.dir = -1; if (k.promptMode === 'pass') newPrompt(); }
+    if (k.needleT <= 0) { k.needleT = 0; k.dir = 1; if (k.promptMode === 'pass') newPrompt(); }
+
+    // late locks: the letter rerolls on a timer, but never while you're inside the green
+    if (k.promptMode === 'timed') {
+      k.promptAge += dt;
+      if (k.promptAge >= k.promptEvery && !lkInBand()) newPrompt();
+    }
+
+    // pop the letter the frame the needle enters the green
+    const nowIn = lkInBand();
+    if (nowIn && !k.wasInBand) k.promptPop = 1;
+    k.wasInBand = nowIn;
+
+    // late locks: the green band itself slides along the arc
+    if (k.bandDrift) {
+      k.bandCenter += k.bandDrift * dt;
+      const lo = k.bandHalf, hi = 1 - k.bandHalf;
+      if (k.bandCenter < lo) { k.bandCenter = lo; k.bandDrift = Math.abs(k.bandDrift); }
+      if (k.bandCenter > hi) { k.bandCenter = hi; k.bandDrift = -Math.abs(k.bandDrift); }
+    }
+
+    // tick as the needle crosses a zone divider
+    const zone = Math.floor(k.needleT * 4);
+    if (zone !== k.lastZone) { k.lastZone = zone; if (k.lock >= 2) sfx.lockTick(); }
+  }
+
+  // =====================================================================
+  // Shared: HUD, end screen, update loop
+  // =====================================================================
+  function renderHUD() {
+    const pips = (hp, max) => Array.from({ length: max }, (_, i) => `<span class="pip${i < hp ? ' on' : ''}"></span>`).join('');
+    if (G.level === 2) {
+      const cfg = BL(), noun = 'CAR';
+      leftLabel.textContent = 'LIVES'; rightLabel.textContent = 'DODGED';
+      heroPips.innerHTML = pips(G.lives, cfg.lives);
+      villainPips.innerHTML = `<span class="count">${G.dodged} / ${cfg.count}</span>`;
+      roundLabel.textContent = G.carNo < cfg.count ? `${noun} ${G.carNo + 1} / ${cfg.count}` : 'FINISH';
+    } else {
+      leftLabel.textContent = 'YOU'; rightLabel.textContent = 'GRIMJAW';
+      heroPips.innerHTML = pips(G.heroHP, ROUNDS);
+      villainPips.innerHTML = pips(G.villainHP, ROUNDS);
+      roundLabel.textContent = G.round < ROUNDS ? `ATTACK ${G.round + 1} / ${ROUNDS}` : 'FINAL';
+    }
+  }
+
+  function showEnd() {
+    G.scene = 'end'; G.endAt = performance.now();
+    const win = G.winner === 'hero';
+    endEl.className = 'screen ' + (win ? 'win' : 'lose');
+    if (G.level === 1) {
+      endTitle.textContent = win ? 'VICTORY!' : 'DEFEATED';
+      endText.innerHTML = win
+        ? `Grimjaw is down! You countered <b>${G.counters} of ${ROUNDS}</b> attacks.`
+        : `You countered <b>${G.counters} of ${ROUNDS}</b> attacks. You needed ${NEED_TO_WIN}.`;
+      wordList.innerHTML = G.log.map((r, i) => {
+        const head = `Attack ${i + 1} (${timeFor(i).toFixed(1).replace('.0', '')}s): `;
+        if (!r.answer) return `<li>${head}<span class="no">✗ ${r.word.toUpperCase()}</span>, too slow</li>`;
+        const alt = r.answer !== r.word ? ` (we had ${r.word.toUpperCase()})` : '';
+        return `<li>${head}<span class="ok">✓ ${r.answer.toUpperCase()}</span> in ${r.time.toFixed(1)}s${alt}</li>`;
+      }).join('');
+    } else if (G.level === 3) {
+      const k = G.lk, s = k.splits, pl = n => `${n} broken pick${n === 1 ? '' : 's'}`;
+      endTitle.textContent = win ? "YOU'RE IN!" : 'BUSTED';
+      endText.innerHTML = win
+        ? `All <b>${LK_TOTAL} locks</b> picked in <b>${k.time.toFixed(1)}s</b> with ${pl(k.misses)}.`
+        : `Out of picks. You got through <b>${k.hits} of ${LK_TOTAL}</b> locks.`;
+      const rows = [];
+      if (s.length) {
+        const fast = Math.min(...s), slow = Math.max(...s);
+        rows.push(`<li>Fastest lock: <span class="ok">${fast.toFixed(2)}s</span> (lock ${s.indexOf(fast) + 1}) · Slowest: <b>${slow.toFixed(2)}s</b> (lock ${s.indexOf(slow) + 1})</li>`);
+      }
+      rows.push(`<li>Broken picks: <b>${k.misses}</b> of ${LK_PICKS}</li>`);
+      rows.push(`<li>Best full run: ${k.best != null ? `<span class="ok">${k.best.toFixed(1)}s</span>${k.newBest ? ' (new best!)' : ''}` : '—'}</li>`);
+      wordList.innerHTML = rows.join('');
+    } else {
+      const cfg = BL(), noun = 'cars';
+      endTitle.textContent = win ? 'YOU MADE IT!' : 'WIPED OUT';
+      endText.innerHTML = win
+        ? `You dodged <b>${G.dodged} of ${cfg.count}</b> ${noun}${G.crashes ? ` (${G.crashes} crash${G.crashes === 1 ? '' : 'es'})` : ''}.`
+        : `${cfg.lives === 1 ? `Car ${G.carNo + 1} got you.` : `${cfg.lives} crashes and you're out.`} You dodged <b>${G.dodged}</b> of ${cfg.count} ${noun}.`;
+      const ok = G.bikeLog.filter(r => r.ok);
+      const rows = [];
+      if (ok.length) {
+        rows.push(`<li>Fastest swerve: <span class="ok">${Math.min(...ok.map(r => r.time)).toFixed(2)}s</span></li>`);
+        rows.push(`<li>Average swerve: <span class="ok">${(ok.reduce((s, r) => s + r.time, 0) / ok.length).toFixed(2)}s</span></li>`);
+      }
+      rows.push(`<li>Typos: <b>${G.typos}</b> (−${TYPO_PENALTY}s each) · Wrong way: <b>${G.blocks}</b></li>`);
+      rows.push(`<li>Time per car went from ${cfg.time(0)}s down to ${G.limits.length ? G.limits[G.limits.length - 1].toFixed(2).replace(/0$/, '') : cfg.time(0)}s</li>`);
+      wordList.innerHTML = rows.join('');
+    }
+    const canNext = G.level < 3 && win;
+    nextBtn.classList.toggle('hidden', !canNext);
+    againBtn.classList.toggle('btn2', canNext);
+    againBtn.textContent = win ? 'PLAY AGAIN' : 'TRY AGAIN';
+    endHint.textContent = canNext ? `Enter = next level · ${G.level + 1} = skip the intro · Esc = menu`
+      : G.level < 3 ? `Enter = try again · ${G.level + 1} = skip to level ${G.level + 1} · Esc = menu` : 'Enter = play again · Esc = menu';
+    endEl.classList.remove('hidden');
+    puzzleEl.classList.add('hidden');
+    bikeUI.classList.add('hidden');
+    lockKeys.classList.add('hidden');
+  }
+
+  function replay() { if (G.level === 3) startLock(); else if (G.level === 2) startBike(); else startLevel1(); }
+  function endPrimary() { if (G.winner === 'hero' && G.level < 3) showIntro(G.level + 1); else replay(); }
+  function toMenu() {
+    G.scene = 'title'; G.level = 1; G.phase = ''; G.winner = null;
+    hideAll(); hud.classList.add('hidden');
+    titleEl.classList.remove('hidden');
+  }
+  // Press 2 or 3 anywhere (title, intros, mid-level, any end screen) to jump straight into that level.
+  function skipToLevel(n) {
+    if ((G.scene === 'ride' || G.scene === 'lock') && G.level === n) return;
+    G.scene = 'title'; // drop whatever was running so the start guard lets us in
+    if (n === 3) startLock(); else startBike();
+  }
+
+  function update(dt) {
+    const frozen = G.scene === 'fight' && FROZEN[G.phase];
+    if (!frozen) {
+      G.time += dt;
+      G.shake = Math.max(0, G.shake - 50 * dt);
+      G.flash = Math.max(0, G.flash - 1.5 * dt);
+      for (const p of G.particles) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 900 * dt; }
+      G.particles = G.particles.filter(p => p.t < p.life);
+      for (const t of G.texts) t.t += dt;
+      G.texts = G.texts.filter(t => t.t < t.dur);
+    }
+    if (G.scene === 'fight') { G.t += dt; updateLevel1(dt); }
+    else if (G.scene === 'ride') { G.t += dt; updateLevel2(dt); }
+    else if (G.scene === 'lock') { G.t += dt; updateLock(dt); }
+  }
+
+  // ---------------- Drawing ----------------
+  const W = 960, H = 540, GROUND = 440;
+  const HERO = { x: 240, face: 1, scale: 1, color: '#3d9be9', dark: '#1d4f80', skin: '#f2c9a0', eye: '#1b1b1b' };
+  const VIL = { x: 720, face: -1, scale: 1.3, color: '#a3304f', dark: '#4e1428', skin: '#7d5ba6', eye: '#ffe14d' };
+  const toWorld = (f, lx, ly) => [f.x + f.face * f.scale * lx, GROUND + f.scale * ly];
+  const A = () => toWorld(VIL, 62, -136);  // villain release point
+  const B = () => toWorld(HERO, 12, -135); // where the hit lands on the hero
+  const C = () => toWorld(HERO, 56, -142); // hero's catching hand
+  const D = () => toWorld(VIL, 4, -112);   // villain's chest
+  const lerp = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+
+  function resize() {
+    const r = wrap.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
+    ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+    wrap.style.fontSize = (r.width / W * 16) + 'px';
+  }
+  window.addEventListener('resize', resize);
+
+  function circle(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+  function poly(pts) { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) ctx.lineTo(p[0], p[1]); ctx.stroke(); }
+  function rrect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); }
+
+  function drawParticles() {
+    for (const p of G.particles) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.color; circle(p.x, p.y, p.r); }
+    ctx.globalAlpha = 1;
+  }
+  function drawTexts() {
+    for (const t of G.texts) {
+      const k = t.t / t.dur, s = 1 + 0.25 * Math.max(0, 1 - t.t * 6);
+      ctx.save(); ctx.globalAlpha = Math.min(1, (1 - k) * 2); ctx.translate(t.x, t.y - k * 30); ctx.scale(s, s);
+      ctx.font = `900 ${t.size}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 8; ctx.strokeStyle = '#0b0d18'; ctx.strokeText(t.text, 0, 0);
+      ctx.fillStyle = t.color; ctx.fillText(t.text, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  // ---- Level 1 drawing ----
+  function drawBackground() {
+    const g = ctx.createLinearGradient(0, 0, 0, GROUND);
+    g.addColorStop(0, '#141833'); g.addColorStop(0.55, '#3d2b5c'); g.addColorStop(1, '#c4626b');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, GROUND);
+    ctx.fillStyle = 'rgba(255,236,200,.9)'; circle(810, 120, 40);
+    ctx.fillStyle = '#2b2045';
+    ctx.beginPath(); ctx.moveTo(0, GROUND);
+    [[0, 330], [120, 260], [230, 320], [360, 230], [500, 315], [610, 250], [760, 330], [880, 270], [960, 300], [960, GROUND]].forEach(p => ctx.lineTo(p[0], p[1]));
+    ctx.fill();
+    ctx.fillStyle = '#1e1733';
+    ctx.beginPath(); ctx.moveTo(0, GROUND);
+    [[0, 380], [160, 340], [300, 385], [460, 345], [640, 390], [800, 350], [960, 380], [960, GROUND]].forEach(p => ctx.lineTo(p[0], p[1]));
+    ctx.fill();
+    const gg = ctx.createLinearGradient(0, GROUND, 0, H);
+    gg.addColorStop(0, '#2c2440'); gg.addColorStop(1, '#100d1b');
+    ctx.fillStyle = gg; ctx.fillRect(0, GROUND, W, H - GROUND);
+    ctx.fillStyle = '#4a3d66'; ctx.fillRect(0, GROUND, W, 3);
+  }
+
+  function armPose(pose) {
+    switch (pose) {
+      case 'windup': return { front: [[-10, -160], [-30, -188]], back: [[-30, -110], [-40, -95]] };
+      case 'throw': return { front: [[34, -134], [62, -136]], back: [[-28, -112], [-38, -96]] };
+      case 'catch': return { front: [[30, -138], [56, -142]], back: [[26, -124], [52, -128]] };
+      case 'hurt': return { front: [[-14, -150], [-30, -170]], back: [[-30, -150], [-44, -165]] };
+      case 'ko': return { front: [[24, -110], [40, -96]], back: [[-24, -110], [-40, -96]] };
+      default: return { front: [[26, -112], [36, -134]], back: [[-22, -112], [-10, -128]] };
+    }
+  }
+
+  function drawFighter(f, pose, k, isHero) {
+    const bob = pose === 'idle' ? Math.sin(G.time * 4 + f.x) * 2 : 0;
+    ctx.save();
+    ctx.translate(f.x - (pose === 'hurt' ? f.face * 18 : 0), GROUND);
+    ctx.fillStyle = 'rgba(0,0,0,.35)';
+    ctx.beginPath(); ctx.ellipse(0, 4, 42 * f.scale, 8 * f.scale, 0, 0, Math.PI * 2); ctx.fill();
+    if (pose === 'ko') ctx.rotate(-f.face * (1 - Math.pow(1 - Math.min(1, k), 3)) * 1.45);
+    if (pose === 'hurt') ctx.rotate(-f.face * 0.18);
+    ctx.scale(f.face * f.scale, f.scale);
+    ctx.translate(0, bob);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const arms = armPose(pose);
+    ctx.strokeStyle = f.dark; ctx.lineWidth = 13;
+    poly([[-10, -70], [-26, -2]]); poly([[10, -70], [26, -2]]);
+    ctx.lineWidth = 11; poly([[-6, -128], ...arms.back]);
+    ctx.fillStyle = f.color; rrect(-22, -140, 44, 76, 12);
+    ctx.fillStyle = f.dark; ctx.fillRect(-22, -82, 44, 8);
+    ctx.fillStyle = f.skin; circle(0, -162, 19);
+    if (isHero) {
+      ctx.fillStyle = '#e63946'; ctx.fillRect(-19, -172, 38, 7);
+      ctx.beginPath(); ctx.moveTo(-18, -170); ctx.lineTo(-34, -160 + Math.sin(G.time * 9) * 4); ctx.lineTo(-30, -176); ctx.fill();
+      ctx.fillStyle = f.eye; ctx.fillRect(7, -163, 5, 5);
+    } else {
+      ctx.fillStyle = '#e8e0d0';
+      ctx.beginPath(); ctx.moveTo(-14, -176); ctx.lineTo(-24, -204); ctx.lineTo(-4, -180); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(6, -180); ctx.lineTo(16, -206); ctx.lineTo(16, -174); ctx.fill();
+      ctx.fillStyle = f.eye; ctx.fillRect(4, -166, 10, 4);
+      ctx.fillStyle = '#2a1030'; ctx.fillRect(2, -152, 14, 3);
+    }
+    ctx.strokeStyle = f.color; ctx.lineWidth = 12;
+    poly([[6, -128], ...arms.front]);
+    ctx.fillStyle = f.skin; circle(arms.front[1][0], arms.front[1][1], 8);
+    ctx.restore();
+  }
+
+  function drawOrb(x, y, r, hero) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r * 2.4);
+    g.addColorStop(0, hero ? '#effcff' : '#fff4c2');
+    g.addColorStop(0.35, hero ? 'rgba(80,180,255,.95)' : 'rgba(255,120,40,.95)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; circle(x, y, r * 2.4);
+  }
+
+  function orbState() {
+    const ph = G.phase, t = G.t;
+    if (G.scene !== 'fight') return null;
+    if (ph === 'windup') { const [x, y] = toWorld(VIL, -30, -188); return { x, y, r: 5 + 11 * Math.min(1, t / 0.6), hero: false, k: 0 }; }
+    if (ph === 'attack' || FROZEN[ph] || ph === 'hit') {
+      const k = ph === 'attack' ? Math.min(FREEZE_AT, t / ATTACK_DUR)
+        : ph === 'hit' ? FREEZE_AT + (1 - FREEZE_AT) * Math.min(1, t / HIT_DUR) : FREEZE_AT;
+      const [x, y] = lerp(A(), B(), k);
+      return { x, y, r: 16, hero: false, k, from: A(), to: B() };
+    }
+    if (ph === 'counter') {
+      if (t < CATCH) { const [x, y] = lerp(lerp(A(), B(), FREEZE_AT), C(), t / CATCH); return { x, y, r: 16, hero: true, k: 0 }; }
+      const k = Math.min(1, (t - CATCH) / (COUNTER_DUR - CATCH));
+      const [x, y] = lerp(C(), D(), k);
+      return { x, y, r: 20, hero: true, k, from: C(), to: D() };
+    }
+    return null;
+  }
+
+  function drawOrbWithTrail(o) {
+    if (o.from) for (let i = 4; i >= 1; i--) {
+      const [x, y] = lerp(o.from, o.to, Math.max(0, o.k - i * 0.035));
+      ctx.globalAlpha = 0.12 * (5 - i); drawOrb(x, y, o.r * (1 - i * 0.12), o.hero);
+    }
+    ctx.globalAlpha = 1; drawOrb(o.x, o.y, o.r, o.hero);
+  }
+
+  function drawLevel1() {
+    drawBackground();
+    const ph = G.phase, fight = G.scene !== 'title';
+    let heroPose = 'idle', vilPose = 'idle', heroK = 0, vilK = 0;
+    if (fight) {
+      if (ph === 'windup') vilPose = 'windup';
+      if (ph === 'attack' || FROZEN[ph] || ph === 'hit') vilPose = 'throw';
+      if (ph === 'counter') heroPose = G.t < CATCH + 0.12 ? 'catch' : 'throw';
+      if (ph === 'vrecover') vilPose = 'hurt';
+      if (ph === 'recover') heroPose = 'hurt';
+      if (ph === 'ko' || G.scene === 'end') {
+        const k = G.scene === 'end' ? 1 : G.t / 0.7;
+        if (G.winner === 'hero') { vilPose = 'ko'; vilK = k; } else { heroPose = 'ko'; heroK = k; }
+      }
+    }
+    drawFighter(HERO, heroPose, heroK, true);
+    drawFighter(VIL, vilPose, vilK, false);
+    const o = orbState();
+    if (o && !FROZEN[ph]) drawOrbWithTrail(o);
+    drawParticles();
+    if (fight && FROZEN[ph] && o) { // freeze frame: dim the world, speed lines, the attack stays lit
+      ctx.fillStyle = 'rgba(8,14,40,.6)'; ctx.fillRect(-20, -20, W + 40, H + 40);
+      ctx.strokeStyle = 'rgba(200,230,255,.35)'; ctx.lineWidth = 2;
+      for (let i = 0; i < 32; i++) {
+        const a = (i / 32) * Math.PI * 2, r0 = 46 + (i * 17) % 20, r1 = r0 + 40 + (i * 37) % 60;
+        poly([[o.x + Math.cos(a) * r0, o.y + Math.sin(a) * r0], [o.x + Math.cos(a) * r1, o.y + Math.sin(a) * r1]]);
+      }
+      drawOrbWithTrail(o);
+      ctx.strokeStyle = 'rgba(143,211,255,.8)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(o.x, o.y, 40, 0, Math.PI * 2); ctx.stroke();
+    }
+    drawTexts();
+  }
+
+  // ---- Levels 2 + 3 drawing (top-down road) ----
+  function drawCar(c) {
+    const x = laneX(c.lane), y = c.y, w = 78, h = 128;
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; rrect(x - w / 2 + 5, y - h / 2 + 7, w, h, 14);
+    // headlight beams (cars face down, toward you)
+    const g = ctx.createLinearGradient(0, y + h / 2, 0, y + h / 2 + 80);
+    g.addColorStop(0, 'rgba(255,246,176,.35)'); g.addColorStop(1, 'rgba(255,246,176,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(x - w / 2 + 8, y + h / 2); ctx.lineTo(x + w / 2 - 8, y + h / 2);
+    ctx.lineTo(x + w / 2 + 8, y + h / 2 + 80); ctx.lineTo(x - w / 2 - 8, y + h / 2 + 80); ctx.fill();
+    ctx.fillStyle = c.color; rrect(x - w / 2, y - h / 2, w, h, 14);
+    ctx.fillStyle = 'rgba(20,30,50,.6)'; rrect(x - w / 2 + 11, y - h / 2 + 12, w - 22, 22, 6); // rear window
+    ctx.fillStyle = 'rgba(255,255,255,.12)'; rrect(x - w / 2 + 10, y - 18, w - 20, 34, 6);  // roof
+    ctx.fillStyle = 'rgba(20,30,50,.85)'; rrect(x - w / 2 + 9, y + 20, w - 18, 26, 6);     // windshield
+    ctx.fillStyle = '#fff6b0'; circle(x - w / 2 + 14, y + h / 2 - 7, 6); circle(x + w / 2 - 14, y + h / 2 - 7, 6);
+  }
+
+  function drawBike() {
+    const b = G.bike, y = BIKE_Y + Math.sin(G.time * 22) * 0.8;
+    ctx.save();
+    ctx.translate(b.x, y);
+    ctx.rotate(b.tilt);
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(4, 6, 16, 40, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#111'; rrect(-6, -42, 12, 26, 6); rrect(-6, 16, 12, 26, 6);      // wheels
+    ctx.fillStyle = '#e63946'; rrect(-8, -22, 16, 44, 7);                             // frame
+    ctx.fillStyle = '#cfcfcf'; ctx.fillRect(-20, -26, 40, 5);                         // handlebar
+    ctx.fillStyle = '#3d9be9'; ctx.beginPath(); ctx.ellipse(0, 0, 15, 19, 0, 0, Math.PI * 2); ctx.fill(); // rider
+    ctx.fillStyle = '#ffd166'; circle(0, -12, 10);                                     // helmet
+    ctx.restore();
+  }
+
+  function drawLevel2() {
+    ctx.fillStyle = '#2f6b3a'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#2a6234';
+    const off = G.roadY % 80;
+    for (let y = -80 + off; y < H; y += 80) { ctx.fillRect(0, y, ROAD_L - 10, 40); ctx.fillRect(ROAD_L + ROAD_W + 10, y, W, 40); }
+    ctx.fillStyle = '#3a3d47';
+    ctx.fillRect(ROAD_L, 0, ROAD_W, H);
+    ctx.fillStyle = '#e9e4d8'; ctx.fillRect(ROAD_L - 7, 0, 7, H); ctx.fillRect(ROAD_L + ROAD_W, 0, 7, H);
+    ctx.fillStyle = '#f2d25a';
+    const dash = G.roadY % 64;
+    for (let l = 1; l < LANES; l++) for (let y = -64 + dash; y < H; y += 64) ctx.fillRect(ROAD_L + LANE_W * l - 3, y, 6, 34);
+    for (const c of G.cars) drawCar(c);
+    if (G.threat && G.phase === 'incoming') { // warning marker on what's coming at you
+      ctx.fillStyle = G.timeLeft < 1 ? '#ff5c5c' : '#ffd166';
+      ctx.font = '900 28px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('!', laneX(G.threat.lane), Math.max(72, G.threat.y - 80));
+    }
+    drawBike();
+    drawParticles();
+    drawTexts();
+  }
+
+  // ---- Level 3 drawing (the front door) ----
+  // Everything below is in lock-board units (960x600); drawLevel3 maps it onto the stage.
+  const lkAngle = t => LK_A0 + LK_SPAN * t;
+  function lkPoint(t, radius) { const a = lkAngle(t); return { x: LK_CX + Math.cos(a) * radius, y: LK_CY + Math.sin(a) * radius }; }
+  function lkBurst(pos, color, count) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, s = 70 + Math.random() * 240;
+      G.lk.particles.push({ x: pos.x, y: pos.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, life: 0.35 + Math.random() * 0.4, color });
+    }
+  }
+  function lkRoundRect(x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  const LK_FONT = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+  // board edges, widened so the wall reaches the sides of the 16:9 stage
+  const LK_L = -LK_OX / LK_SCALE - 4, LK_FULL_W = LK_W + 2 * (LK_OX / LK_SCALE) + 8;
+
+  function lkDrawWall() {
+    const g = ctx.createLinearGradient(0, 0, 0, LK_H);
+    g.addColorStop(0, '#171f31'); g.addColorStop(1, '#0a0e18');
+    ctx.fillStyle = g; ctx.fillRect(LK_L, -4, LK_FULL_W, LK_H + 8);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.028)'; ctx.lineWidth = 2;
+    const bh = 46, bw = 96;
+    for (let y = 0, row = 0; y < LK_H; y += bh, row++) {
+      ctx.beginPath(); ctx.moveTo(LK_L, y); ctx.lineTo(LK_L + LK_FULL_W, y); ctx.stroke();
+      for (let x = LK_L + (row % 2) * (bw / 2); x < LK_L + LK_FULL_W; x += bw) {
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + bh); ctx.stroke();
+      }
+    }
+    ctx.restore();
+    const light = ctx.createRadialGradient(LK_CX, LK_CY - 60, 40, LK_CX, LK_CY - 60, 420); // warm light on the door
+    light.addColorStop(0, 'rgba(255, 206, 122, 0.16)'); light.addColorStop(1, 'rgba(255, 206, 122, 0)');
+    ctx.fillStyle = light; ctx.fillRect(LK_L, 0, LK_FULL_W, LK_H);
+  }
+
+  function lkDrawDoor() {
+    const dw = 430, dh = 470, dx = LK_CX - dw / 2, dy = 60;
+    ctx.save();
+    ctx.fillStyle = '#2b1c14'; lkRoundRect(dx - 16, dy - 16, dw + 32, dh + 40, 12); ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 210, 150, .22)'; ctx.lineWidth = 3; ctx.stroke();
+    const dg = ctx.createLinearGradient(dx, dy, dx + dw, dy + dh);
+    dg.addColorStop(0, '#4a2f20'); dg.addColorStop(0.5, '#3b2418'); dg.addColorStop(1, '#2a1a12');
+    ctx.fillStyle = dg; lkRoundRect(dx, dy, dw, dh, 8); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.32)'; ctx.lineWidth = 2; // planks + panels
+    for (let i = 1; i < 6; i++) { const x = dx + (dw / 6) * i; ctx.beginPath(); ctx.moveTo(x, dy + 6); ctx.lineTo(x, dy + dh - 6); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(255, 220, 170, .10)'; ctx.lineWidth = 3;
+    lkRoundRect(dx + 34, dy + 34, dw - 68, 150, 6); ctx.stroke();
+    lkRoundRect(dx + 34, dy + dh - 120, dw - 68, 86, 6); ctx.stroke();
+    ctx.restore();
+  }
+
+  function lkDrawDial() {
+    const k = G.lk, b = lkBand();
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(LK_CX, LK_CY, LK_R, LK_A0, LK_A1); ctx.strokeStyle = '#1b2440'; ctx.lineWidth = 34; ctx.stroke();
+    ctx.beginPath(); ctx.arc(LK_CX, LK_CY, LK_R, LK_A0, LK_A1); ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 30; ctx.stroke();
+    // green target band
+    ctx.lineCap = 'butt';
+    const gs = lkAngle(b.start), ge = lkAngle(b.end);
+    ctx.save();
+    ctx.shadowColor = 'rgba(93,252,154,.9)'; ctx.shadowBlur = 26 + k.glow * 40;
+    ctx.beginPath(); ctx.arc(LK_CX, LK_CY, LK_R, gs, ge); ctx.strokeStyle = '#5dfc9a'; ctx.lineWidth = 30; ctx.stroke();
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(LK_CX, LK_CY, LK_R, gs, ge); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 6; ctx.stroke();
+    // needle
+    const nt = lkAngle(k.needleT), inBand = lkInBand();
+    const outer = LK_R + 18, inner = LK_R - 30;
+    const nx = LK_CX + Math.cos(nt) * outer, ny = LK_CY + Math.sin(nt) * outer;
+    const ix = LK_CX + Math.cos(nt) * inner, iy = LK_CY + Math.sin(nt) * inner;
+    ctx.save();
+    ctx.shadowColor = inBand ? 'rgba(255,255,255,.9)' : 'rgba(0,0,0,.8)'; ctx.shadowBlur = inBand ? 18 : 6;
+    ctx.beginPath(); ctx.moveTo(ix, iy); ctx.lineTo(nx, ny);
+    ctx.strokeStyle = inBand ? '#ffffff' : '#ffd166'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.stroke();
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(nx, ny, 6, 0, Math.PI * 2); ctx.fillStyle = inBand ? '#ffffff' : '#ffd166'; ctx.fill();
+    ctx.beginPath(); ctx.arc(LK_CX, LK_CY, 12, 0, Math.PI * 2); ctx.fillStyle = '#1a2238'; ctx.fill(); // hub
+    ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+  }
+
+  function lkDrawPrompt() {
+    if (!lkPromptVisible()) return; // the letter stays hidden until the needle is in the green
+    const pop = G.lk.promptPop;
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `700 15px ${LK_FONT}`; ctx.fillStyle = 'rgba(93,252,154,.85)';
+    ctx.fillText('PRESS', LK_CX, 206);
+    ctx.font = `900 ${78 + pop * 14}px ${LK_FONT}`;
+    ctx.shadowColor = 'rgba(255,255,255,.85)'; ctx.shadowBlur = 28 + pop * 30;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(LK_LETTERS[G.lk.prompt], LK_CX, 272);
+    ctx.restore();
+  }
+
+  function lkDrawLockBody() {
+    ctx.save();
+    const g = ctx.createLinearGradient(LK_CX - 110, LK_CY - 70, LK_CX + 110, LK_CY + 70);
+    g.addColorStop(0, '#4b556e'); g.addColorStop(0.45, '#2c3448'); g.addColorStop(1, '#1a2030');
+    ctx.fillStyle = g; lkRoundRect(LK_CX - 108, LK_CY - 66, 216, 132, 18); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 2; ctx.stroke();
+    [[-88, -46], [88, -46], [-88, 46], [88, 46]].forEach(([ox, oy]) => { // screws
+      ctx.beginPath(); ctx.arc(LK_CX + ox, LK_CY + oy, 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#151b28'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(LK_CX + ox - 4, LK_CY + oy - 4); ctx.lineTo(LK_CX + ox + 4, LK_CY + oy + 4);
+      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.stroke();
+    });
+    ctx.fillStyle = '#070a12'; // keyhole
+    ctx.beginPath(); ctx.arc(LK_CX, LK_CY - 6, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(LK_CX - 7, LK_CY + 2); ctx.lineTo(LK_CX + 7, LK_CY + 2); ctx.lineTo(LK_CX + 12, LK_CY + 34); ctx.lineTo(LK_CX - 12, LK_CY + 34);
+    ctx.closePath(); ctx.fill();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; // lock number on the plate
+    ctx.font = `800 22px ${LK_FONT}`; ctx.fillStyle = 'rgba(255,255,255,.55)';
+    ctx.fillText(String(G.lk.lock + 1), LK_CX, LK_CY + 52);
+    ctx.restore();
+  }
+
+  function lkDrawHud() {
+    const k = G.lk, pipW = 26, gap = 8;
+    let x = (LK_W - (LK_TOTAL * pipW + (LK_TOTAL - 1) * gap)) / 2;
+    const y = 30;
+    ctx.save();
+    for (let i = 0; i < LK_TOTAL; i++) { // lock pips
+      const done = i < k.lock || (i === k.lock && (k.state === 'clearing' || k.state === 'win'));
+      const active = i === k.lock && k.state === 'play';
+      ctx.beginPath(); ctx.roundRect(x, y, pipW, 12, 6);
+      ctx.fillStyle = done ? '#5dfc9a' : active ? 'rgba(255, 209, 102, .85)' : 'rgba(255,255,255,.13)';
+      ctx.fill();
+      if (active) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.stroke(); }
+      x += pipW + gap;
+    }
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = `700 17px ${LK_FONT}`; ctx.fillStyle = '#93a3c6';
+    ctx.fillText(`LOCK ${Math.min(k.lock + 1, LK_TOTAL)} / ${LK_TOTAL}`, 34, 36);
+    ctx.textAlign = 'right'; // picks
+    ctx.fillStyle = k.picks === 1 ? '#ff9a9a' : '#c7d3ec';
+    ctx.fillText('PICKS', LK_W - 34 - LK_PICKS * 26, 36);
+    for (let i = 0; i < LK_PICKS; i++) {
+      const px = LK_W - 34 - (LK_PICKS - 1 - i) * 24 - 8;
+      ctx.beginPath(); ctx.moveTo(px - 6, 46); ctx.lineTo(px + 6, 46); ctx.lineTo(px, 24); ctx.closePath();
+      ctx.fillStyle = i < k.picks ? '#ffd166' : 'rgba(255,255,255,.14)'; ctx.fill();
+    }
+    ctx.textAlign = 'center'; // run timer
+    ctx.font = `700 15px ${LK_FONT}`; ctx.fillStyle = 'rgba(150,165,200,.75)';
+    ctx.fillText(k.time.toFixed(1) + 's', LK_W / 2, 66);
+    ctx.font = `700 18px ${LK_FONT}`; // hint under the dial
+    if (k.state === 'play' && G.scene === 'lock') {
+      const inBand = lkInBand();
+      ctx.fillStyle = inBand ? '#5dfc9a' : 'rgba(180,196,228,.65)';
+      ctx.fillText(inBand ? `NOW — press ${LK_LETTERS[k.prompt]}` : 'wait for the green', LK_CX, 556);
+    } else if (k.state === 'clearing') {
+      ctx.fillStyle = '#5dfc9a'; ctx.fillText('CLICK — lock open', LK_CX, 556);
+    }
+    ctx.restore();
+  }
+
+  function drawLevel3() {
+    const k = G.lk; if (!k) return;
+    ctx.save();
+    ctx.translate(LK_OX, 0); ctx.scale(LK_SCALE, LK_SCALE);
+    ctx.save();
+    if (k.shake > 0) { const s = k.shake * 9; ctx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }
+    lkDrawWall(); lkDrawDoor(); lkDrawDial(); lkDrawPrompt(); lkDrawLockBody();
+    for (const p of k.particles) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 0.6)); ctx.fillStyle = p.color; ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+    }
+    ctx.globalAlpha = 1;
+    lkDrawHud();
+    if (k.flash > 0) { ctx.fillStyle = `rgba(255, 70, 70, ${k.flash * 0.22})`; ctx.fillRect(LK_L, -4, LK_FULL_W, LK_H + 8); }
+    ctx.restore();
+    const vg = ctx.createRadialGradient(LK_CX, LK_CY, 240, LK_CX, LK_CY, 640); // vignette
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)');
+    ctx.fillStyle = vg; ctx.fillRect(LK_L, -4, LK_FULL_W, LK_H + 8);
+    ctx.restore();
+    drawTexts();
+  }
+
+  function draw() {
+    ctx.save();
+    if (G.shake > 0) ctx.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake);
+    if (G.level === 3) drawLevel3(); else if (G.level === 2) drawLevel2(); else drawLevel1();
+    ctx.restore();
+    if (G.flash > 0) { ctx.fillStyle = `rgba(255,40,40,${G.flash * 0.5})`; ctx.fillRect(0, 0, W, H); }
+  }
+
+  function burst(x, y, color, n) {
+    for (let i = 0; i < n; i++) G.particles.push({ x, y, vx: (Math.random() - 0.5) * 520, vy: (Math.random() - 0.75) * 420, t: 0, life: 0.5 + Math.random() * 0.4, color, r: 2 + Math.random() * 4 });
+  }
+  function addText(text, x, y, color, size, dur) { G.texts.push({ text, x, y, color, size, dur, t: 0 }); }
+
+  // ---------------- Input ----------------
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    const endReady = G.scene === 'end' && performance.now() - G.endAt > 600;
+    if (k === 'Enter' || k === ' ') {
+      if (G.scene === 'title') { e.preventDefault(); startLevel1(); }
+      else if (G.scene === 'intro2') { e.preventDefault(); startBike(); }
+      else if (G.scene === 'intro3') { e.preventDefault(); startLock(); }
+      else if (G.scene === 'lock') e.preventDefault(); // don't let Space click a focused button mid-run
+      else if (endReady) { e.preventDefault(); endPrimary(); }
+      return;
+    }
+    if (k === 'Escape') { if (endReady || G.scene === 'intro2' || G.scene === 'intro3') toMenu(); return; }
+    if (k === '2' || k === '3') { skipToLevel(Number(k)); return; }
+    if (k === 'Backspace') {
+      e.preventDefault();
+      if (G.scene === 'ride') bikeBackspace(); else backspace();
+      return;
+    }
+    if (/^[a-zA-Z]$/.test(k)) {
+      const ch = k.toLowerCase();
+      if (G.scene === 'fight' && G.phase === 'freeze') typeLetter(ch);
+      else if (G.scene === 'ride' && G.phase === 'incoming') bikeKey(ch);
+      else if (G.scene === 'lock' && 'wasd'.includes(ch)) { if (!e.repeat) lockPress(ch.toUpperCase()); }
+      else if (ch === 'm') setMuted(!muted);
+    }
+  });
+  lockKeys.querySelectorAll('[data-key]').forEach(btn => btn.addEventListener('pointerdown', e => {
+    e.preventDefault(); lockPress(btn.dataset.key.toUpperCase());
+  }));
+  const click = (id, fn) => $(id).addEventListener('click', e => { e.currentTarget.blur(); fn(); });
+  click('startBtn', startLevel1);
+  click('level2Btn', showIntro2);
+  click('level3Btn', () => showIntro(3));
+  click('rideBtn', startBike);
+  click('crackBtn', startLock);
+  click('nextBtn', () => showIntro(G.level + 1));
+  click('againBtn', replay);
+  click('menuBtn', toMenu);
+  Object.assign(window.__wp, { typeLetter, backspace, start: startLevel1, startBike, showIntro, showIntro2, bikeKey, openLanes, rightMoves, startLock, lockPress, lkBand, lkInBand });
+
+  // ---------------- Loop ----------------
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000) * SPEED;
+    last = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  resize();
+  if (params.get('level') === '2' || params.get('level') === '3') showIntro(Number(params.get('level')));
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
