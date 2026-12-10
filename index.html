@@ -192,6 +192,7 @@
   const timeFor = i => START_TIME - (START_TIME - MIN_TIME) * i / (ROUNDS - 1); // 10, 8.75, 7.5, 6.25, 5
   const ROUND_LENGTHS = [4, 5, 5, 6, 6]; // word length for each attack
   const REVEAL = { 4: 2, 5: 2, 6: 3 };   // letters pre-filled for each length
+  const FIXED_WORDS = ['duel', 'quest']; // attacks 1 and 2 always use these; the rest are random
 
   // Fixed words + hints.
   const WORDS = {
@@ -358,7 +359,9 @@
   // =====================================================================
   function chooseWords() {
     const used = new Set();
-    return ROUND_LENGTHS.map(len => {
+    return ROUND_LENGTHS.map((len, i) => {
+      const fixed = FIXED_WORDS[i] && WORDS[len].find(([w]) => w === FIXED_WORDS[i]);
+      if (fixed) { used.add(fixed[0]); return fixed; }
       const pool = WORDS[len].filter(([w]) => !used.has(w));
       const pick = pool[Math.floor(rand() * pool.length)];
       used.add(pick[0]);
