@@ -889,8 +889,9 @@
     if (k.state !== 'play') return;
 
     k.needleT += k.dir * k.speed * dt;
-    if (k.needleT >= 1) { k.needleT = 1; k.dir = -1; if (k.promptMode === 'pass') newPrompt(); }
-    if (k.needleT <= 0) { k.needleT = 0; k.dir = 1; if (k.promptMode === 'pass') newPrompt(); }
+    // a band parked against an end of the arc keeps the needle in the green through the bounce: no reroll there
+    if (k.needleT >= 1) { k.needleT = 1; k.dir = -1; if (k.promptMode === 'pass' && !k.wasInBand) newPrompt(); }
+    if (k.needleT <= 0) { k.needleT = 0; k.dir = 1; if (k.promptMode === 'pass' && !k.wasInBand) newPrompt(); }
 
     // late locks: the letter rerolls on a timer, but never while you're inside the green
     if (k.promptMode === 'timed') {
